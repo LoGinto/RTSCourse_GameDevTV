@@ -1,4 +1,4 @@
-using System;
+using GameDevTV.RTS.UI.Components;
 using System.Collections.Generic;
 using System.Linq;
 using GameDevTV.RTS.Commands;
@@ -8,39 +8,16 @@ using GameDevTV.RTS.Units;
 using UnityEngine;
 using UnityEngine.Events;
 
-namespace GameDevTV.RTS.UI
+namespace GameDevTV.RTS.UI.Containers
 {
     // The command button panel. Listens for select/deselect, collects the commands of all
     // selected units, and puts each command on the button matching its Slot.
     // Clicking a button raises ActionSelectedEvent, which PlayerInput picks up.
-    public class ActionsUI : MonoBehaviour
+    public class ActionsUI : MonoBehaviour,IUIElement<HashSet<AbstractCommandable>>
     {
         [SerializeField] UIActionButton[] actionButtons;
-        HashSet<AbstractCommandable> selectedUnits = new(12);
 
-        void Awake()
-        {
-             Bus<UnitSelectedEvent>.OnEvent += HandleUnitSelected;
-            Bus<UnitDeselectedEvent>.OnEvent += HandleUnitDeselected;
-           
-        }
-        void Start()
-        {
-             foreach(UIActionButton button in actionButtons)
-            {
-                button.Disable();
-            }
-        }
-
-        private void HandleUnitDeselected(UnitDeselectedEvent args)
-        {
-            if(args.Unit is AbstractCommandable commandable){
-                selectedUnits.Remove(commandable);
-                RefreshButtons();
-            }
-        }
-
-        private void RefreshButtons()
+        private void RefreshButtons(HashSet<AbstractCommandable> selectedUnits)
         {
             HashSet<ActionBase> availableCommands = new HashSet<ActionBase>(9);
             foreach(AbstractCommandable commandable in selectedUnits)
@@ -66,18 +43,19 @@ namespace GameDevTV.RTS.UI
             return () => Bus<ActionSelectedEvent>.Raise(new ActionSelectedEvent(action));
         }
 
-        private void HandleUnitSelected(UnitSelectedEvent args)
+
+
+        public void EnableFor(HashSet<AbstractCommandable> selectedUnits)
         {
-             if(args.Unit is AbstractCommandable commandable){
-                selectedUnits.Add(commandable);
-                RefreshButtons();
-            }
+            RefreshButtons(selectedUnits);
         }
 
-        void OnDestroy()
+        public void Disable()
         {
-             Bus<UnitSelectedEvent>.OnEvent -= HandleUnitSelected;
-            Bus<UnitDeselectedEvent>.OnEvent -= HandleUnitDeselected;
+            foreach(UIActionButton actionButton in actionButtons)
+            {
+                actionButton.Disable();
+            }
         }
     }
 }
