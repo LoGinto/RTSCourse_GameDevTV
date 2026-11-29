@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using GameDevTV.RTS.Commands;
@@ -5,9 +6,13 @@ using GameDevTV.RTS.EventBus;
 using GameDevTV.RTS.Events;
 using GameDevTV.RTS.Units;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace GameDevTV.RTS.UI
 {
+    // The command button panel. Listens for select/deselect, collects the commands of all
+    // selected units, and puts each command on the button matching its Slot.
+    // Clicking a button raises ActionSelectedEvent, which PlayerInput picks up.
     public class ActionsUI : MonoBehaviour
     {
         [SerializeField] UIActionButton[] actionButtons;
@@ -17,9 +22,13 @@ namespace GameDevTV.RTS.UI
         {
              Bus<UnitSelectedEvent>.OnEvent += HandleUnitSelected;
             Bus<UnitDeselectedEvent>.OnEvent += HandleUnitDeselected;
-            foreach(UIActionButton button in actionButtons)
+           
+        }
+        void Start()
+        {
+             foreach(UIActionButton button in actionButtons)
             {
-                button.SetIcon(null);
+                button.Disable();
             }
         }
 
@@ -43,13 +52,18 @@ namespace GameDevTV.RTS.UI
                 ActionBase actionForSlot = availableCommands.Where(action=>action.Slot==i).FirstOrDefault();
                 if(actionForSlot != null)
                 {
-                    actionButtons[i].SetIcon(actionForSlot.Icon);
+                    actionButtons[i].EnableFor(actionForSlot,HandleClick(actionForSlot));
                 }
                 else
                 {
-                    actionButtons[i].SetIcon(null);
+                    actionButtons[i].Disable();
                 }
             }
+        }
+
+        private UnityAction HandleClick(ActionBase action)
+        {
+            return () => Bus<ActionSelectedEvent>.Raise(new ActionSelectedEvent(action));
         }
 
         private void HandleUnitSelected(UnitSelectedEvent args)
@@ -60,7 +74,7 @@ namespace GameDevTV.RTS.UI
             }
         }
 
-        void Oestroy()
+        void OnDestroy()
         {
              Bus<UnitSelectedEvent>.OnEvent -= HandleUnitSelected;
             Bus<UnitDeselectedEvent>.OnEvent -= HandleUnitDeselected;

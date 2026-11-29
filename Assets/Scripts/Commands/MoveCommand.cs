@@ -3,7 +3,9 @@ using UnityEngine;
 
 namespace GameDevTV.RTS.Commands
 {
-    [CreateAssetMenu(fileName ="MoveAction",menuName ="AI/Actions/Move",order =100)]
+    [CreateAssetMenu(fileName ="MoveAction",menuName ="AI/Commands/Move",order =100)]
+    // Moves units to the clicked point, arranging a group in rings around it
+    // (first unit in the centre, the rest on growing circles).
     public class MoveCommand : ActionBase
     {
         [SerializeField] float radiusMultiplier = 3.5f;
@@ -20,6 +22,7 @@ namespace GameDevTV.RTS.Commands
         {
            AbstractUnit unit = (AbstractUnit)context.Commandable;
 
+           // First unit of a new order: reset the ring layout
            if(context.UnitIndex == 0)
             {
                     unitsOnLayer = 0;
@@ -34,6 +37,7 @@ namespace GameDevTV.RTS.Commands
                         context.Hit.point.z + circleRadius * Mathf.Sin(radialOffset * unitsOnLayer)
                     );
                     unit.MoveTo(targetPosition);
+                    // Ring full? Start a bigger ring and work out how many units fit on it
                     unitsOnLayer++;
                     if (unitsOnLayer >= maxUnitsOnLayer)
                     {

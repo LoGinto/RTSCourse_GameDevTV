@@ -1,13 +1,36 @@
 using UnityEngine.UI;
 using UnityEngine;
+using GameDevTV.RTS.Commands;
+using UnityEngine.Events;
 
 namespace GameDevTV.RTS.UI
 {
+    [RequireComponent(typeof(Button))]
+    // One button in the command panel: shows a command's icon and runs onClick when pressed.
     public class UIActionButton : MonoBehaviour
     {
         [SerializeField] Image icon;
+        Button button;
 
-        public void SetIcon(Sprite icon)
+
+        void Awake()
+        {
+            button = GetComponent<Button>();
+        }
+        public void EnableFor(ActionBase action,UnityAction onClick)
+        {
+            SetIcon(action.Icon);
+            button.interactable = true;
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(onClick);
+        }
+        public void Disable()
+        {
+            SetIcon(null);
+            button.interactable = false;
+            button.onClick.RemoveAllListeners();
+        }
+        private void SetIcon(Sprite icon)
         {
             if(icon == null)
             {

@@ -4,12 +4,15 @@ using GameDevTV.RTS.Events;
 using GameDevTV.RTS.Commands;
 
 namespace GameDevTV.RTS.Units{
+    // Anything the player can select and give commands to (units AND buildings).
+    // Select/Deselect toggle the selection decal and announce it on the Bus,
+    // so PlayerInput and ActionsUI can react without referencing this class directly.
     public class AbstractCommandable : MonoBehaviour, ISelectable
     {
         [field: SerializeField] public int CurrentHealth { get; private set; }
         [field: SerializeField] public int MaxHealth { get; private set; }
         [field: SerializeField] public ActionBase[] AvailableCommands {get;private set;}
-        [SerializeField] private UnitySO UnitSo;
+        [SerializeField] private UnitSO UnitSo;
         [SerializeField] GameObject decalProjector;
 
 

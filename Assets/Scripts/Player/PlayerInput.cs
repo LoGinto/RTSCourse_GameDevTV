@@ -7,9 +7,14 @@ using GameDevTV.RTS.Commands;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System;
+using UnityEngine.EventSystems;
 
 
 namespace GameDevTV.RTS.Player{
+// The player's hands: camera controls, selecting units (click / drag box / shift),
+// and issuing commands (right-click, or a UI button followed by a left-click).
+// selectedUnits is kept in sync through the Bus select/deselect events.
 public class PlayerInput : MonoBehaviour
 {
     [SerializeField] private Rigidbody cameraTarget;
@@ -23,7 +28,9 @@ public class PlayerInput : MonoBehaviour
     HashSet<AbstractUnit> aliveUnits  = new (100);
     HashSet<ISelectable> addedUnits = new(25);
     private RTSControls controls;
+    ActionBase activeAction;
     private CinemachineFollow cinemachineFollow;
+    bool wasMouseDownOnUI;
 
     private Vector3 startFlatOffset;
     Vector2 startingMousePosition; 
@@ -32,7 +39,7 @@ public class PlayerInput : MonoBehaviour
     private float targetHeight;
     private float startHeight;
 
-    private void Awake()
+        private void Awake()
     {
         controls = new RTSControls();
         if(camera == null)
@@ -58,7 +65,19 @@ public class PlayerInput : MonoBehaviour
         Bus<UnitSelectedEvent>.OnEvent += HandleUnitSelected;
         Bus<UnitDeselectedEvent>.OnEvent += HandleUnitDeselected;
         Bus<UnitpSpawnedEvent>.OnEvent += HandleUnitSpawned;
+        Bus<ActionSelectedEvent>.OnEvent += HandleActionSelected;
     }
+
+        // A UI command button was pressed: remember it, wait for a ground click
+        // (or run it straight away if it doesn't need one)
+        private void HandleActionSelected(ActionSelectedEvent evt)
+        {
+            activeAction = evt.Action;
+            if (!activeAction.RequiresClickToActivate)
+            {
+                ActivateAction(new RaycastHit());
+            }
+        }
 
         private void HandleUnitSpawned(UnitpSpawnedEvent evt)
         {
@@ -90,6 +109,7 @@ public class PlayerInput : MonoBehaviour
             Bus<UnitSelectedEvent>.OnEvent -= HandleUnitSelected;
             Bus<UnitDeselectedEvent>.OnEvent -= HandleUnitDeselected;
             Bus<UnitpSpawnedEvent>.OnEvent  -= HandleUnitSpawned;
+            Bus<ActionSelectedEvent>.OnEvent -= HandleActionSelected;
         }
 
         private void Update()
@@ -97,7 +117,6 @@ public class PlayerInput : MonoBehaviour
         HandleRotation();
         HandleZooming();
         HandlePanning();
-        HandleLeftClick();
         HandleRightClick();
         HandleDragSelect();
         ApplyFollowOffset();
@@ -122,8 +141,20 @@ public class PlayerInput : MonoBehaviour
             }
         }
 
+       // Left button released: either issue the active command, or finish selecting units
        private void HandleMouseUp()
 {
+    if (wasMouseDownOnUI || activeAction != null)
+    {
+        // Clicks on the UI must not touch the selection; with an action active, the click issues it
+        if (!wasMouseDownOnUI) { HandleLeftClick(); }
+        selectionBox.gameObject.SetActive(false);
+        return;
+    }
+    if(!wasMouseDownOnUI&& activeAction == null && !Keyboard.current.shiftKey.isPressed)
+            {
+                DeselectAllUnits();
+            }
     if (controls.Camera.MultiSelect.IsPressed())
     {
         ShiftSelect();
@@ -142,6 +173,10 @@ public class PlayerInput : MonoBehaviour
 
         private void HandleMouseDrag()
         {
+            if(activeAction != null || wasMouseDownOnUI)
+            {
+                return;
+            }
             Bounds selectionBoxBounds = ResizeSelectionBox();
             foreach (AbstractUnit unit in aliveUnits)
             {
@@ -159,6 +194,7 @@ public class PlayerInput : MonoBehaviour
             selectionBox.gameObject.SetActive(true);
             startingMousePosition = Mouse.current.position.ReadValue();
             addedUnits.Clear();
+            wasMouseDownOnUI = EventSystem.current.IsPointerOverGameObject(); 
         }
 
         void ShiftSelect()
@@ -190,6 +226,7 @@ public class PlayerInput : MonoBehaviour
             return new Bounds(selectionBox.anchoredPosition,selectionBox.sizeDelta);
         }
 
+        // Right-click on ground: each selected unit runs its first command that CanHandle it (usually Move)
         void HandleRightClick()
     {
         if(selectedUnits.Count == 0 ){return;}
@@ -222,6 +259,8 @@ public class PlayerInput : MonoBehaviour
                 }
         }
     }
+    // Single click: with no command active, pick the unit under the cursor;
+    // with a command active, run it at the clicked ground point
     void HandleLeftClick()
     {
         if (camera == null) { return; }
@@ -230,17 +269,41 @@ public class PlayerInput : MonoBehaviour
         if (selectionBox.sizeDelta.sqrMagnitude > 100f) { return; }
 
         Ray cameraRay = camera.ScreenPointToRay(Mouse.current.position.ReadValue());
-        if (Physics.Raycast(cameraRay, out RaycastHit hit, float.MaxValue, selectableUnitsLayers))
+        if (activeAction == null && Physics.Raycast(cameraRay, out RaycastHit hit, float.MaxValue, selectableUnitsLayers))
         {
             ISelectable selectable = hit.collider.GetComponentInParent<ISelectable>();
             if (selectable != null)
             {
                 addedUnits.Add(selectable);
             }
+            
         }
-    }
+            else if (activeAction != null && Physics.Raycast(cameraRay, out hit, float.MaxValue, groundLayer)&& !EventSystem.current.IsPointerOverGameObject())
+            {
+                ActivateAction(hit);
+            }
+        }
 
-    private void HandleRotation()
+        // Run the active command for every selected unit, then clear it
+        private void ActivateAction(RaycastHit hit)
+        {
+            List<AbstractCommandable> abstractCommandables = new(selectedUnits.Count);
+            foreach (ISelectable selectedUnit in selectedUnits)
+            {
+                if (selectedUnit is AbstractCommandable unit)
+                {
+                    abstractCommandables.Add(unit);
+                }
+            }
+            for (int i = 0; i < abstractCommandables.Count; i++)
+            {
+                CommandContext context = new(abstractCommandables[i], hit, i);
+                activeAction.Handle(context);
+            }
+            activeAction = null;
+        }
+
+        private void HandleRotation()
     {
         float rotateAmt = controls.Camera.Rotate.ReadValue<float>();
         yaw = Mathf.Repeat(yaw + rotateAmt * cameraConfig.RotationSpeed* Time.deltaTime, 360f);
