@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameDevTV.RTS.EventBus;
 using GameDevTV.RTS.Events;
 using GameDevTV.RTS.UI.Containers;
@@ -11,12 +12,18 @@ namespace GameDevTV.RTS.UI
     public class RunTimeUI : MonoBehaviour
     {
         [SerializeField]ActionsUI actionsUI;
+        [SerializeField] BuildingBuildingUI buildingBuildingUI;
         HashSet<AbstractCommandable> selectedUnits = new HashSet<AbstractCommandable>(12);
 
         void Awake()
         {
             Bus<UnitSelectedEvent>.OnEvent += HandleUnitSelected;
             Bus<UnitDeselectedEvent>.OnEvent += HandleUnitDeselcted;
+        }
+        void Start()
+        {
+            actionsUI.Disable();
+            buildingBuildingUI.Disable();
         }
 
         void OnDestroy()
@@ -32,6 +39,10 @@ namespace GameDevTV.RTS.UI
                 selectedUnits.Add(commandable);
                 actionsUI.EnableFor(selectedUnits);
             }
+            if(selectedUnits.Count == 1 && evt.Unit is BaseBuilding building)
+            {
+                buildingBuildingUI.EnableFor(building);
+            }
         }
 
         private void HandleUnitDeselcted(UnitDeselectedEvent evt)
@@ -42,10 +53,19 @@ namespace GameDevTV.RTS.UI
                 if (selectedUnits.Count > 0)
                 {
                     actionsUI.EnableFor(selectedUnits);
+                    if(selectedUnits.Count == 1 && selectedUnits.First() is BaseBuilding building)
+                    {
+                        buildingBuildingUI.EnableFor(building);
+                    }
+                    else
+                    {
+                        buildingBuildingUI.Disable();
+                    }
                 }
                 else
                 {
                     actionsUI.Disable();
+                    buildingBuildingUI.Disable();
                 }
             }
         }
